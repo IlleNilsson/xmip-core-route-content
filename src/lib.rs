@@ -91,6 +91,10 @@ impl Source for ContentSource {
             .map_err(|refused| refused.message)?;
         Ok(Box::new(Compiled(path)))
     }
+
+    fn holds_whole(&self) -> Option<&'static str> {
+        Some("a path into the content parses all of it")
+    }
 }
 
 /// A property's path, compiled.
@@ -162,6 +166,50 @@ mod tests {
 
     fn read(name: &str) -> Result<Option<String>, SourceError> {
         read_from(&message(ORDER), name)
+    }
+
+    #[test]
+    fn a_path_into_the_content_holds_it_whole_and_the_gathering_says_which() {
+        let source = json();
+        assert!(source.holds_whole().is_some());
+        let gathering = Gathering::new(&[&source], &["content:dot:order.id", "MessageType"]);
+        let whole: Vec<(&str, &str)> = gathering.whole().collect();
+        assert_eq!(whole.len(), 1, "{whole:?}");
+        assert_eq!(whole[0].0, "content:dot:order.id");
+        assert!(whole[0].1.contains("parses all of it"), "{whole:?}");
+    }
+
+    /// A large Message is read a chunk at a time and never whole: a path
+    /// into its content is left unread, and a filter naming it declines in
+    /// those words (open problem 256).
+    #[test]
+    fn a_large_message_leaves_a_path_into_its_content_unread_and_says_why() {
+        let source = json();
+        let subscriptions = [route::Subscription::new(
+            "orders",
+            route::Subscriber::SendPort("Orders".to_string()),
+            expression::Expression::parse("\"content:dot:order.id\" = 'A-1'").expect("compiles"),
+        )];
+        let gathering = Gathering::of(&[&source], &subscriptions);
+        let order = message(ORDER);
+
+        let small = gathering.promote(&order).expect("read");
+        assert_eq!(small.get("content:dot:order.id"), Some("A-1"));
+        let matched = route::publish(&small, &subscriptions);
+        assert_eq!(matched.declines(), Vec::<(&str, &str)>::new(), "matched");
+
+        let large = gathering.promote_large(&order).expect("nothing refused");
+        assert_eq!(large.get("content:dot:order.id"), None);
+        let routing = route::publish(&large, &subscriptions);
+        let declines = routing.declines();
+        assert_eq!(declines.len(), 1);
+        assert!(
+            declines[0]
+                .1
+                .starts_with("content:dot:order.id is not read of a large Message"),
+            "{declines:?}"
+        );
+        assert!(declines[0].1.contains("parses all of it"), "{declines:?}");
     }
 
     #[test]
