@@ -3,7 +3,7 @@ name = "xmip-core-route-content"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-repository = "https://github.com/IlleNilsson/xmip-core-route-content"
+repository = "https://github.com/xmip-io/xmip-core-route-content"
 description = "Content route technology: `content:<language>:<expression>` follows a path, compiled once through the xmip-core-path engine in whichever language it carries, into the first section's content, parsed once per Message, and reads the scalar it finds. A xmip-core-route technology."
 publish.workspace = true
 
